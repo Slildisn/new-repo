@@ -42,7 +42,13 @@ object SaveSupport {
         "score" to s.score,
         "scrapLeft" to s.scrapLeft,
         "repair" to s.repair,
-        "noise" to s.noise
+        "noise" to s.noise,
+        "specialKills" to s.specialKills,
+        "specialsTotal" to s.specialsTotal,
+        "noiseEnemies" to s.noiseEnemies,
+        "noiseJam" to s.noiseJam,
+        "squadNames" to s.squadNames,
+        "kills" to s.kills
     ))
 
     fun summaryFromJson(text: String?): RunSummary? {
@@ -58,7 +64,13 @@ object SaveSupport {
             score = Json.int(m, "score", 0),
             scrapLeft = Json.int(m, "scrapLeft", 0),
             repair = Json.int(m, "repair", 0),
-            noise = Json.int(m, "noise", 0)
+            noise = Json.int(m, "noise", 0),
+            specialKills = Json.int(m, "specialKills", 0),
+            specialsTotal = Json.int(m, "specialsTotal", 0),
+            noiseEnemies = Json.int(m, "noiseEnemies", 0),
+            noiseJam = Json.dbl(m, "noiseJam", 0.0),
+            squadNames = Json.arr(m["squadNames"]).mapNotNull { it as? String },
+            kills = Json.arr(m["kills"]).mapNotNull { (it as? Number)?.toInt() }
         )
     }
 }

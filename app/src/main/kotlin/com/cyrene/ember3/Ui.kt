@@ -12,6 +12,8 @@ import com.cyrene.ember3.core.TuningField
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.floor
+import kotlin.math.sin
 
 /** 虚拟舞台尺寸：所有绘制与命中检测都在这 1280x720 坐标系内完成。 */
 const val STAGE_W = 1280f
@@ -37,6 +39,12 @@ object Palette {
     val DIM = 0xFF6A6182.toInt()
     val INK = 0xFF1A1226.toInt()
     val WHITE = 0xFFFFFFFF.toInt()
+    val BLACK = 0xFF000000.toInt()
+    // 夜晚主题：深蓝紫 + 冷光
+    val NIGHT_BLUE = 0xFF6C7BFF.toInt()
+    val SILHOUETTE = 0xFF0D0B1A.toInt()
+    val SILHOUETTE_2 = 0xFF1B1633.toInt()
+    val SILHOUETTE_EDGE = 0xFF3A3060.toInt()
 }
 
 /** 命中区域：由绘制阶段登记，触摸阶段按虚拟坐标逆序命中。 */
@@ -71,15 +79,20 @@ object Ui {
 
     // ---------- 背景与光效 ----------
 
-    fun background(c: Canvas, top: Int = Palette.BG, bottom: Int = Palette.BG_2) {
+    /** 整屏竖向渐变；默认填满 1280x720，全屏背景时传 View 的宽高。 */
+    fun background(
+        c: Canvas, top: Int = Palette.BG, bottom: Int = Palette.BG_2,
+        w: Float = STAGE_W, h: Float = STAGE_H
+    ) {
         backgroundPaint.shader = LinearGradient(
-            0f, 0f, 0f, STAGE_H, top, bottom, Shader.TileMode.CLAMP
+            0f, 0f, 0f, h, top, bottom, Shader.TileMode.CLAMP
         )
-        c.drawRect(0f, 0f, STAGE_W, STAGE_H, backgroundPaint)
+        c.drawRect(0f, 0f, w, h, backgroundPaint)
     }
 
     /** 径向柔光（中心亮、边缘全透明）。 */
     fun glow(c: Canvas, cx: Float, cy: Float, radius: Float, color: Int, strength: Float = 0.2f) {
+        if (radius <= 0f) return
         glowPaint.shader = RadialGradient(
             cx, cy, radius,
             intArrayOf(alpha(color, strength), alpha(color, 0f)),
@@ -88,12 +101,62 @@ object Ui {
         c.drawCircle(cx, cy, radius, glowPaint)
     }
 
+    /** 底部雾/暗带：从 fromY 起由透明渐变到 color，用于全屏出血与舞台远景。 */
+    fun fogBand(c: Canvas, l: Float, t: Float, r: Float, b: Float, color: Int, strength: Float = 0.6f) {
+        if (b <= t || r <= l) return
+        glowPaint.shader = LinearGradient(
+            0f, t, 0f, b, alpha(color, 0f), alpha(color, strength), Shader.TileMode.CLAMP
+        )
+        c.drawRect(l, t, r, b, glowPaint)
+    }
+
+    /** 全屏暗角：中心透明，四周压暗。 */
+    fun vignette(c: Canvas, w: Float, h: Float, strength: Float = 0.55f) {
+        if (w <= 0f || h <= 0f) return
+        val rad = maxOf(w, h) * 0.72f
+        glowPaint.shader = RadialGradient(
+            w * 0.5f, h * 0.46f, rad,
+            intArrayOf(alpha(Palette.BLACK, 0f), alpha(Palette.BLACK, 0f), alpha(Palette.BLACK, strength)),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
+        c.drawRect(0f, 0f, w, h, glowPaint)
+    }
+
+    /** 确定性星点（同一索引永远同位置；无 Random、无数组分配）；twinkle 时用 time 闪烁。 */
+    fun starField(c: Canvas, w: Float, h: Float, count: Int, time: Float = 0f, twinkle: Boolean = false) {
+        for (i in 0 until count) {
+            val x = hash01(i, 1.3f) * w
+            val y = hash01(i, 4.7f) * h
+            val r = 0.7f + hash01(i, 8.1f) * 1.5f
+            var a = 0.16f + hash01(i, 2.9f) * 0.42f
+            if (twinkle) a *= 0.58f + 0.42f * sin(time * (0.7f + hash01(i, 5.5f) * 1.9f) + i * 1.7f)
+            val col = when {
+                i % 5 == 0 -> Palette.ACCENT
+                i % 7 == 0 -> Palette.PINK
+                else -> Palette.TEXT
+            }
+            circle(c, x, y, r, alpha(col, a))
+        }
+    }
+
+    /** 确定性 0..1 伪随机（用于星空/碎片/窗灯，不污染 Random，也不分配对象）。 */
+    fun hash01(i: Int, salt: Float): Float {
+        val v = sin(i * 12.9898f + salt * 37.719f) * 43758.5453f
+        return v - floor(v)
+    }
+
     // ---------- 基础图形 ----------
 
     fun circle(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
         if (r <= 0f) return
         fillPaint.color = color
         c.drawCircle(cx, cy, r, fillPaint)
+    }
+
+    fun oval(c: Canvas, cx: Float, cy: Float, rx: Float, ry: Float, color: Int) {
+        if (rx <= 0f || ry <= 0f) return
+        fillPaint.color = color
+        c.drawOval(cx - rx, cy - ry, cx + rx, cy + ry, fillPaint)
     }
 
     fun ring(c: Canvas, cx: Float, cy: Float, r: Float, color: Int, width: Float = 2f) {

@@ -3,8 +3,11 @@ package com.cyrene.ember3
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -79,16 +82,12 @@ class GameView(context: Context, private val host: GameHost) : View(context) {
     var pressedId: String? = null
         private set
 
-    /** 最近一次集中火力点击的虚拟坐标与时间（用于准星扩散动效）。 */
-    var tapX: Float = 640f
-        private set
-    var tapY: Float = 360f
-        private set
-    var tapAt: Long = 0L
-        private set
+    /** 夜晚战斗的表现层（敌人接近/受击/碎裂/弹道/飘字/震动/红闪；全部用帧时间驱动）。 */
+    val nightFx: NightFx = NightFx()
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val damagePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     // ---------- 舞台缩放 / 安全区 ----------
 
@@ -119,11 +118,14 @@ class GameView(context: Context, private val host: GameHost) : View(context) {
             val dt = ((now - lastTick).coerceAtLeast(0L) / 1000f).coerceAtMost(0.06f)
             lastTick = now
             n.tick(dt)
+            nightFx.update(n, dt)
             invalidate()
             if (n.state == NightState.RUNNING) {
                 postDelayed(this, TICK_MS)
             } else {
+                // 结算前留 1s 让碎裂/淡出/闪屏演完；期间只推进表现层（tick 内部对非 RUNNING 直接返回）。
                 scheduleNightEnd()
+                postDelayed(this, TICK_MS)
             }
         }
     }
@@ -169,7 +171,8 @@ class GameView(context: Context, private val host: GameHost) : View(context) {
         if (screen == Screen.NIGHT) {
             val n = night
             if (n != null) {
-                if (n.state == NightState.RUNNING) startTick() else scheduleNightEnd()
+                startTick()
+                if (n.state != NightState.RUNNING) scheduleNightEnd()
             }
         }
         invalidate()
@@ -225,16 +228,23 @@ class GameView(context: Context, private val host: GameHost) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         hits.clear()
-        canvas.drawColor(Palette.BG)
         if (width <= 0 || height <= 0) {
+            canvas.drawColor(Palette.BG)
             hitsScreen = screen
             return
         }
         computeStage()
+        // 1) 整屏出血背景：全屏渐变 + 主题柔光 + 星空 + 暗角（View 坐标，覆盖刘海与两侧黑边）
+        drawFullBackground(canvas)
         canvas.save()
         canvas.translate(stageOx, stageOy)
         canvas.scale(stageScale, stageScale)
+        // 2) 夜晚的远景（废墟/雾/电台塔/防线/枪手）横向铺满整屏，不受 16:9 舞台裁剪
+        if (screen == Screen.NIGHT) {
+            drawNightWide(canvas, virtualLeft() - 28f, virtualRight() + 28f)
+        }
         canvas.clipRect(0f, 0f, STAGE_W, STAGE_H)
+        // 3) 舞台内容：文字/按钮/hit 都在 16:9 内
         when (screen) {
             Screen.TITLE -> drawTitle(canvas)
             Screen.SELECT -> drawSelect(canvas)
@@ -245,8 +255,150 @@ class GameView(context: Context, private val host: GameHost) : View(context) {
         }
         drawNotice(canvas)
         canvas.restore()
+        // 4) 夜晚基地受击：全屏边缘红闪（不遮挡中心文字与 HUD）
+        if (screen == Screen.NIGHT) drawDamageOverlay(canvas)
         hitsScreen = screen
     }
+
+    // ======================================================================
+    // 整屏背景（View 坐标；与 16:9 舞台无接缝）
+    // ======================================================================
+
+    private fun drawFullBackground(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val s = if (stageScale > 0.0001f) stageScale else 1f
+        val win = summary?.nightWon ?: false
+
+        // 各屏主题竖向渐变
+        val top: Int
+        val bottom: Int
+        when (screen) {
+            Screen.TITLE -> {
+                top = 0xFF07060E.toInt()
+                bottom = 0xFF171021.toInt()
+            }
+            Screen.SELECT -> {
+                top = 0xFF08070F.toInt()
+                bottom = 0xFF161022.toInt()
+            }
+            Screen.TUNING -> {
+                top = 0xFF08070F.toInt()
+                bottom = 0xFF171122.toInt()
+            }
+            Screen.DAY -> {
+                top = 0xFF0B0814.toInt()
+                bottom = 0xFF1C1422.toInt()
+            }
+            Screen.NIGHT -> {
+                top = 0xFF05060F.toInt()
+                bottom = 0xFF1A1028.toInt()
+            }
+            Screen.RESULT -> if (win) {
+                top = 0xFF070910.toInt()
+                bottom = 0xFF151322.toInt()
+            } else {
+                top = 0xFF0A070D.toInt()
+                bottom = 0xFF1F0E18.toInt()
+            }
+        }
+        Ui.background(c, top, bottom, w, h)
+
+        // 主题柔光：以舞台虚拟坐标定位再换算到 View 坐标，光晕自然延伸到两侧黑边
+        fun gx(vx: Float): Float = stageOx + vx * s
+        fun gy(vy: Float): Float = stageOy + vy * s
+        when (screen) {
+            Screen.TITLE -> {
+                Ui.glow(c, gx(640f), gy(170f), 680f * s, Palette.GOLD, 0.20f)
+                Ui.glow(c, gx(110f), gy(660f), 520f * s, Palette.PINK, 0.10f)
+                Ui.glow(c, gx(1170f), gy(610f), 480f * s, Palette.GOLD, 0.08f)
+            }
+            Screen.SELECT -> {
+                Ui.glow(c, gx(1100f), gy(90f), 620f * s, Palette.GOLD, 0.16f)
+                Ui.glow(c, gx(140f), gy(650f), 500f * s, Palette.PINK, 0.09f)
+                Ui.glow(c, gx(1180f), gy(640f), 440f * s, Palette.GOLD, 0.07f)
+            }
+            Screen.TUNING -> {
+                Ui.glow(c, gx(1020f), gy(80f), 600f * s, Palette.GOLD, 0.15f)
+                Ui.glow(c, gx(120f), gy(660f), 480f * s, Palette.PINK, 0.08f)
+                Ui.glow(c, gx(1180f), gy(620f), 420f * s, Palette.GOLD, 0.06f)
+            }
+            Screen.DAY -> {
+                Ui.glow(c, gx(640f), gy(760f), 720f * s, Palette.GOLD, 0.14f)
+                Ui.glow(c, gx(1020f), gy(80f), 540f * s, Palette.GOLD, 0.11f)
+                Ui.glow(c, gx(100f), gy(650f), 460f * s, Palette.PINK, 0.07f)
+            }
+            Screen.NIGHT -> {
+                Ui.glow(c, gx(640f), gy(110f), 700f * s, Palette.RED, 0.17f)
+                Ui.glow(c, gx(110f), gy(620f), 520f * s, Palette.PINK, 0.10f)
+                Ui.glow(c, gx(1170f), gy(560f), 500f * s, Palette.GOLD, 0.08f)
+                Ui.glow(c, gx(640f), gy(420f), 780f * s, Palette.NIGHT_BLUE, 0.10f)
+            }
+            Screen.RESULT -> if (win) {
+                Ui.glow(c, gx(640f), gy(150f), 700f * s, Palette.GOLD, 0.21f)
+                Ui.glow(c, gx(1180f), gy(640f), 480f * s, Palette.GREEN, 0.07f)
+                Ui.glow(c, gx(100f), gy(650f), 470f * s, Palette.PINK, 0.08f)
+            } else {
+                Ui.glow(c, gx(640f), gy(150f), 700f * s, Palette.RED, 0.21f)
+                Ui.glow(c, gx(100f), gy(650f), 470f * s, Palette.PINK, 0.09f)
+                Ui.glow(c, gx(1180f), gy(640f), 450f * s, Palette.GOLD, 0.05f)
+            }
+        }
+
+        // 底部雾/暗带（全屏出血，与夜晚舞台内远景雾衔接）
+        when (screen) {
+            Screen.NIGHT -> Ui.fogBand(c, 0f, h * 0.60f, w, h, 0xFF2A1B45.toInt(), 0.82f)
+            Screen.DAY -> Ui.fogBand(c, 0f, h * 0.66f, w, h, 0xFF3A2A3A.toInt(), 0.42f)
+            Screen.TITLE -> Ui.fogBand(c, 0f, h * 0.68f, w, h, 0xFF241A36.toInt(), 0.38f)
+            Screen.RESULT -> Ui.fogBand(
+                c, 0f, h * 0.70f, w, h,
+                if (win) 0xFF2A2430.toInt() else 0xFF34141F.toInt(), 0.40f
+            )
+            else -> Ui.fogBand(c, 0f, h * 0.70f, w, h, 0xFF1F1730.toInt(), 0.32f)
+        }
+
+        // 星空：夜晚随表现层时钟闪烁（暂停/冻结时也冻结），其他屏静态
+        val starCount = when (screen) {
+            Screen.NIGHT -> 84
+            Screen.TITLE -> 66
+            Screen.RESULT -> 50
+            Screen.DAY -> 40
+            else -> 56
+        }
+        val twinkle = screen == Screen.NIGHT
+        Ui.starField(c, w, h, starCount, if (twinkle) nightFx.clock else 0f, twinkle)
+
+        // 暗角
+        val vig = when (screen) {
+            Screen.NIGHT -> 0.62f
+            Screen.RESULT -> 0.58f
+            Screen.TITLE -> 0.55f
+            else -> 0.52f
+        }
+        Ui.vignette(c, w, h, vig)
+    }
+
+    /** 基地受击：全屏四周红色边缘闪屏（中心保持透明，不遮挡文字与 HUD）。 */
+    private fun drawDamageOverlay(c: Canvas) {
+        val a = nightFx.redFlash.coerceIn(0f, 1f) * 0.42f
+        if (a <= 0.004f) return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        damagePaint.shader = RadialGradient(
+            w * 0.5f, h * 0.48f, maxOf(w, h) * 0.72f,
+            intArrayOf(
+                Color.TRANSPARENT, Color.TRANSPARENT,
+                Color.argb((a * 255f + 0.5f).toInt(), 224, 90, 109)
+            ),
+            floatArrayOf(0f, 0.50f, 1f), Shader.TileMode.CLAMP
+        )
+        c.drawRect(0f, 0f, w, h, damagePaint)
+    }
+
+    private fun virtualLeft(): Float = if (stageScale > 0.0001f) -stageOx / stageScale else 0f
+
+    private fun virtualRight(): Float =
+        if (stageScale > 0.0001f) (width - stageOx) / stageScale else STAGE_W
 
     private fun drawNotice(c: Canvas) {
         if (notice.isEmpty()) return
@@ -299,8 +451,9 @@ class GameView(context: Context, private val host: GameHost) : View(context) {
                 pressedId = null
                 if (screen == Screen.NIGHT) {
                     if (id == null) {
-                        // 夜间点击画面（非空袭按钮）= 集中火力
-                        if (inStage) doFocusFire(vx, vy)
+                        // 夜晚：点敌人 = 打它；点瞄准区空白 = 打最靠前的敌人（core 的 shoot(-1)）。
+                        // 瞄准区以外的区域（顶部消息/HUD/提示）不误触开火，避免浪费弹药。
+                        if (inStage && vy >= NightFx.AIM_TOP && vy <= NightFx.AIM_BOTTOM) doShoot(vx, vy)
                     } else {
                         val h = hitAt(vx, vy)
                         if (h != null && h.id == id) activate(id)
@@ -403,10 +556,13 @@ class GameView(context: Context, private val host: GameHost) : View(context) {
                 switchTo(Screen.SELECT)
             }
             id == "tune_day" -> switchTo(Screen.DAY)
-            id.startsWith("loot:") -> doLoot(id.removePrefix("loot:").toIntOrNull() ?: -1)
+            id.startsWith("loot_fast:") -> doLoot(id.removePrefix("loot_fast:").toIntOrNull() ?: -1, false)
+            id.startsWith("loot_deep:") -> doLoot(id.removePrefix("loot_deep:").toIntOrNull() ?: -1, true)
             id == "repair" -> doRepair()
+            id == "day_undo" -> doUndo()
             id == "day_night" -> enterNight()
             id == "day_back" -> abandonToTitle()
+            id == "night_reload" -> doReload()
             id == "night_airstrike" -> doAirstrike()
             id == "res_export" -> saveAndExport()
             id == "res_save" -> saveOnly()
@@ -505,12 +661,14 @@ class GameView(context: Context, private val host: GameHost) : View(context) {
 
     // ---------- 白天 ----------
 
-    private fun doLoot(idx: Int) {
+    private fun doLoot(idx: Int, deep: Boolean) {
         val r = run ?: return
         val room = data.rooms.getOrNull(idx)
-        val gain = Engine.loot(r, idx)
+        val gain = Engine.loot(r, idx, deep)
         if (gain >= 0) {
-            flash("搜刮 ${room?.name ?: "房间"}：+$gain 废料")
+            val name = room?.name ?: "房间"
+            val base = if (deep) "深挖 $name：+$gain 废料 · 引怪 +1" else "快搜 $name：+$gain 废料"
+            flash(base + eventSuffix(r))
         } else {
             flash("当前无法搜刮该房间")
         }
@@ -519,13 +677,38 @@ class GameView(context: Context, private val host: GameHost) : View(context) {
 
     private fun doRepair() {
         val r = run ?: return
+        val cost = r.params.repairScrapCost
         val gain = Engine.repair(r)
         if (gain >= 0) {
-            flash("电台修复 +$gain% · 当前 ${r.repair}%")
+            flash("修电台 +$gain%（耗 ${r.params.repairHours}h + $cost 废料，当前 ${r.repair}%）" + eventSuffix(r))
         } else {
-            flash("当前无法修电台")
+            flash(
+                when {
+                    r.repair >= 100 -> "电台已修复"
+                    r.hours < r.params.repairHours -> "行动点不足（需 ${r.params.repairHours}h）"
+                    r.scrap < cost -> "废料不足（需 $cost）"
+                    else -> "当前无法修电台"
+                }
+            )
         }
         invalidate()
+    }
+
+    /** 反悔一次：撤销上一次白天行动（每局一次，由 core 判定）。 */
+    private fun doUndo() {
+        val r = run ?: return
+        if (Engine.undo(r)) {
+            flash("已反悔：撤销上一次行动（本局反悔机会已用完）")
+        } else {
+            flash(if (r.undoUsed) "反悔机会已用完" else "还没有可撤销的行动")
+        }
+        invalidate()
+    }
+
+    /** 把 core 随机事件拼到轻提示末尾；事件本身同时常驻 DAY 顶部事件条与日志。 */
+    private fun eventSuffix(r: RunState): String {
+        val ev = r.lastEvent
+        return if (ev.isEmpty()) "" else "  ｜  $ev"
     }
 
     private fun enterNight() {
@@ -534,7 +717,7 @@ class GameView(context: Context, private val host: GameHost) : View(context) {
         night = n
         endPending = false
         removeCallbacks(nightEndRunnable)
-        tapAt = 0L
+        nightFx.reset(n)
         switchTo(Screen.NIGHT)
         startTick()
     }
@@ -568,23 +751,55 @@ class GameView(context: Context, private val host: GameHost) : View(context) {
         switchTo(Screen.RESULT)
     }
 
-    private fun doFocusFire(vx: Float, vy: Float) {
+    /** 手动开火：先按绘制坐标命中敌人；未命中则传 -1 让 core 打最靠前的敌人。 */
+    private fun doShoot(vx: Float, vy: Float) {
         val n = night ?: return
         if (n.state != NightState.RUNNING) return
-        tapX = vx.coerceIn(0f, STAGE_W)
-        tapY = vy.coerceIn(0f, STAGE_H)
-        tapAt = SystemClock.uptimeMillis()
-        n.focusFire()
+        val targetId = nightFx.hitAt(vx, vy)
+        val shot = n.shoot(targetId)
+        if (shot != null) {
+            nightFx.onShot(shot, vx, vy)
+        } else {
+            nightFx.onShotMiss(vx, vy)
+        }
+        // 同步表现层（击杀的敌人转碎裂、新刷出的敌人入池、弹匣/血量刷新）
+        nightFx.update(n, 0f)
         invalidate()
+    }
+
+    private fun doReload() {
+        val n = night ?: return
+        if (n.reload()) {
+            // core 已置 message="换弹中…"；HUD 的换弹按钮会显示进度/倒计时
+            invalidate()
+        } else {
+            flash(
+                when {
+                    n.state != NightState.RUNNING -> "守夜已结束"
+                    n.reloading -> "正在换弹…"
+                    n.ammo >= n.ammoMax -> "弹匣已满"
+                    else -> "当前无法换弹"
+                }
+            )
+        }
     }
 
     private fun doAirstrike() {
         val n = night ?: return
         if (n.state != NightState.RUNNING) return
         if (n.callAirstrike()) {
+            nightFx.onAirstrike(n)
+            nightFx.update(n, 0f)
             invalidate()
         } else {
-            flash("空袭不可用")
+            flash(
+                when {
+                    n.state != NightState.RUNNING -> "守夜已结束"
+                    n.airstrikeUsed -> "空袭已使用"
+                    !n.airstrikeAvailable -> "电台未修复，无法呼叫空袭"
+                    else -> "当前没有目标"
+                }
+            )
         }
     }
 
