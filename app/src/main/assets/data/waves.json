@@ -1,0 +1,4 @@
+[
+  {"index":1,"enemies":6,"hp":30,"damage":4,"spawnInterval":1.2,"special":0,"specialHp":90,"specialDamage":9,"jam":0,"desc":"零散感染者"},
+  {"index":2,"enemies":9,"hp":34,"damage":5,"spawnInterval":1.0,"special":1,"specialHp":90,"specialDamage":9,"jam":0.35,"desc":"含特感【咆哮者】与军方干扰"}
+]

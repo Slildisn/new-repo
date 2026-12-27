@@ -1,0 +1,6 @@
+[
+  {"id":"tunnel","name":"旧排水暗道","hours":2,"scrap":8,"noise":3,"desc":"潮湿的维修井，散落铜线"},
+  {"id":"depot","name":"废弃补给库","hours":2,"scrap":13,"noise":5,"desc":"货架半塌，可能有罐头和零件"},
+  {"id":"shrine","name":"旧研究所后门","hours":3,"scrap":11,"noise":4,"desc":"门卫室旁的小仓库"},
+  {"id":"plaza","name":"封锁线哨点","hours":3,"scrap":17,"noise":7,"desc":"最危险，但油料和零件最多"}
+]

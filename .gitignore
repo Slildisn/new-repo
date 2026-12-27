@@ -1,0 +1,28 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local configuration / IDE
+local.properties
+*.iml
+.idea/
+.vscode/
+.DS_Store
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Build outputs
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+*.idsig
+*.hprof
+*.log
+
+# Kotlin / JVM
+out/
+*.kotlin_module

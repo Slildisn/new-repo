@@ -1,0 +1,7 @@
+[
+  {"id":"laozhou","name":"老周","role":"据点机械师","color":"#e0a458","skill":"repair_bonus","value":0.35,"desc":"修电台效率 +35%"},
+  {"id":"xiaoman","name":"小满","role":"年轻信使","color":"#7cc4ff","skill":"action_bonus","value":2,"desc":"白天行动点 +2"},
+  {"id":"chengshu","name":"程叔","role":"旧研究所门卫","color":"#9fb3c8","skill":"damage_reduction","value":0.25,"desc":"夜晚基地减伤 25%"},
+  {"id":"yezhiqiu","name":"叶知秋","role":"民间电台 DJ","color":"#c58bff","skill":"jam_resist","value":0.4,"desc":"军方干扰效果 -40%"},
+  {"id":"fangqi","name":"方棋","role":"旧城地图测绘员","color":"#7ee0a8","skill":"loot_bonus","value":0.25,"desc":"搜刮产出 +25%"}
+]

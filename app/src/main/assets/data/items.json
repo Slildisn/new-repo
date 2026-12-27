@@ -1,0 +1,6 @@
+[
+  {"id":"grid","name":"临时电网","cost":18,"desc":"夜晚基地耐久 +30","effect":"barricade","value":30},
+  {"id":"silence","name":"消音棉","cost":12,"desc":"每次搜刮噪音 -2","effect":"noise","value":-2},
+  {"id":"radioamp","name":"电台功放","cost":16,"desc":"每次修电台额外 +12","effect":"repair","value":12},
+  {"id":"ammo","name":"复装弹药","cost":14,"desc":"夜间火力 +25%","effect":"damage","value":0.25}
+]

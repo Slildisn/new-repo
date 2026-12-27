@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 深色全屏主题：无 ActionBar，窗口底色与画布 #0c0a14 一致，避免启动/切换时闪白。 -->
+    <style name="Theme.Ember3" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">#0c0a14</item>
+        <item name="android:colorBackground">#0c0a14</item>
+        <item name="android:statusBarColor">#0c0a14</item>
+        <item name="android:navigationBarColor">#0c0a14</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentTransitions">false</item>
+    </style>
+</resources>
