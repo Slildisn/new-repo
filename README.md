@@ -9,6 +9,13 @@
 - **Gradle wrapper 已随包附带**（gradlew / gradlew.bat / gradle-wrapper.jar，Gradle 8.7），本地可直接 `./gradlew :app:assembleDebug`。
 - 包名 `com.cyrene.ember3`，versionCode 1 / versionName 0.1.0，minSdk 26 / targetSdk 34（本地手工构建用 API 30 platform 链接，targetSdk 30）。
 
+## 0.1 关于工作流文件的位置（重要）
+本仓库的 GitHub 令牌没有 `workflow` 权限，无法直接推送 `.github/workflows/` 目录。因此工作流文件放在 **`ci/build-apk.yml`**。
+启用云端构建二选一：
+1. 在 GitHub 网页端把 `ci/build-apk.yml` 的内容新建为 `.github/workflows/build-apk.yml`（或直接上传该文件到该路径）；或
+2. 换一个带 `workflow` 权限的令牌，把 `ci/build-apk.yml` 移到 `.github/workflows/build-apk.yml` 后推送。
+之后 Actions 标签会出现 **build-apk**，运行完成在 Artifacts 下载 `Ember3-debug-apk`。
+
 ## 1. 环境要求
 - **JDK 17**（AGP 8.5 强制；推荐 Temurin 17）
 - **Android SDK**：cmdline-tools + platform-tools、`platforms;android-34`、`platforms;android-35`、`build-tools;34.0.0`
