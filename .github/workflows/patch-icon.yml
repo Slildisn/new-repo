@@ -12,13 +12,24 @@ jobs:
       - uses: actions/checkout@v4
       - name: download and verify
         run: |
-          set -e
-          curl -sL -o site/assets/e3-icon.png "https://aka.doubaocdn.com/s/kMESeI4W36"
-          curl -sL -o app/src/main/res/mipmap-mdpi/ic_launcher.png "https://aka.doubaocdn.com/s/VKx6akXxz5"
-          curl -sL -o app/src/main/res/mipmap-hdpi/ic_launcher.png "https://aka.doubaocdn.com/s/F3MhVsu5Ps"
-          curl -sL -o app/src/main/res/mipmap-xhdpi/ic_launcher.png "https://aka.doubaocdn.com/s/UnyITcF7k6"
-          curl -sL -o app/src/main/res/mipmap-xxhdpi/ic_launcher.png "https://aka.doubaocdn.com/s/bseOSQv2gU"
-          curl -sL -o app/src/main/res/mipmap-xxxhdpi/ic_launcher.png "https://aka.doubaocdn.com/s/3CGetfViDC"
+          set -eux
+          get() {
+            for host in "$1" "$2" "$3"; do
+              [ -z "$host" ] && continue
+              if curl -fsSL --connect-timeout 10 --max-time 30 -o "$4" "$host"; then
+                echo "ok from $host"
+                return 0
+              fi
+              echo "fail $host"
+            done
+            return 1
+          }
+          get "https://aka.doubaocdn.com/s/kMESeI4W36" "http://aka.doubaocdn.com/s/kMESeI4W36" "" site/assets/e3-icon.png
+          get "https://aka.doubaocdn.com/s/VKx6akXxz5" "http://aka.doubaocdn.com/s/VKx6akXxz5" "" app/src/main/res/mipmap-mdpi/ic_launcher.png
+          get "https://aka.doubaocdn.com/s/F3MhVsu5Ps" "http://aka.doubaocdn.com/s/F3MhVsu5Ps" "" app/src/main/res/mipmap-hdpi/ic_launcher.png
+          get "https://aka.doubaocdn.com/s/UnyITcF7k6" "http://aka.doubaocdn.com/s/UnyITcF7k6" "" app/src/main/res/mipmap-xhdpi/ic_launcher.png
+          get "https://aka.doubaocdn.com/s/bseOSQv2gU" "http://aka.doubaocdn.com/s/bseOSQv2gU" "" app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+          get "https://aka.doubaocdn.com/s/3CGetfViDC" "http://aka.doubaocdn.com/s/3CGetfViDC" "" app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           python3 - <<'PY'
           from struct import unpack
           def dim(p):
@@ -43,5 +54,5 @@ jobs:
           git config user.name "icon-bot"
           git config user.email "bot@cyrene.local"
           git add site/assets/e3-icon.png app/src/main/res/mipmap-*/ic_launcher.png
-          git commit -m "site: 更新余烬3 图标，替换二次元占位立绘"
+          git commit -m "site: 更新余烬3 图标，替换二次元占位立绘" || echo "nothing to commit"
           git push
