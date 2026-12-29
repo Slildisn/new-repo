@@ -1,0 +1,30 @@
+name: release-011
+on:
+  push:
+    paths:
+      - '.github/workflows/release-011.yml'
+permissions:
+  contents: write
+jobs:
+  rel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch apk and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eux
+          mkdir -p out
+          curl -fsSL --connect-timeout 10 --max-time 180 -o out/Ember3-debug.apk "https://aka.doubaocdn.com/s/pVnXUAnup1"
+          python3 - <<'PY'
+          import hashlib
+          d = open('out/Ember3-debug.apk','rb').read()
+          assert d[:2] == b'PK'
+          h = hashlib.sha256(d).hexdigest()
+          assert h == '82723f99b4b8c6ea94f378d369559b9df3a6fe4cc726ec6d19d334735da2557b', h
+          print(len(d), h)
+          PY
+          gh release create v0.1.1 out/Ember3-debug.apk \
+            --title "余烬3 v0.1.1 · 图标修正版" \
+            --notes "仅重新构建 APK：应用图标换为余烬3 徽标（替换旧的占位立绘），玩法与 v0.1.0 一致。签名密钥已更新，安装前请先卸载旧版。"
